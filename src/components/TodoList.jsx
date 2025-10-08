@@ -1,15 +1,10 @@
 import TodoItem from "./TodoItem";
 
-function TodoList({ todos, onToggle, onDelete }) {
+function TodoList({ todos, toggleTodo, deleteTodo }) {
   return (
-    <ul className="w-full max-w-md">
+    <ul className="w-full">
       {todos.map((todo) => (
-        <TodoItem
-          key={todo.id}
-          todo={todo}
-          onToggle={onToggle}
-          onDelete={onDelete}
-        />
+        <TodoItem key={todo.id} todo={todo} toggleTodo={toggleTodo} deleteTodo={deleteTodo} />
       ))}
     </ul>
   );
