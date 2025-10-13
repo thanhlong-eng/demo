@@ -5,19 +5,19 @@ function TodoForm({ addTodo }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!input) return;
-    addTodo(input);
+    if (!input.trim()) return;
+    addTodo(input.trim());
     setInput("");
   };
 
   return (
-    <form className="flex gap-2 mb-6" onSubmit={handleSubmit}>
+    <form onSubmit={handleSubmit} className="flex gap-2 mb-6">
       <input
         type="text"
         placeholder="Enter a task"
-        className="border border-gray-300 dark:border-gray-600 rounded px-3 py-1 w-full focus:outline-none focus:ring-2 focus:ring-blue-400 dark:bg-gray-700 dark:text-gray-200"
         value={input}
         onChange={(e) => setInput(e.target.value)}
+        className="flex-1 border border-gray-300 rounded px-3 py-1 focus:outline-none focus:ring-2 focus:ring-blue-400 dark:bg-gray-700 dark:text-gray-200"
       />
       <button
         type="submit"

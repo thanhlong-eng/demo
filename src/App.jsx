@@ -1,48 +1,92 @@
 import { useState, useEffect } from "react";
+import axios from "axios";
 import Header from "./components/Header";
 import TodoForm from "./components/TodoFrom";
 import TodoItem from "./components/TodoItem";
 import TodoList from "./components/TodoList";
 
+const API_BASE_URL = "http://localhost:3001"; // <- đổi port backend mới
+
 function App() {
-  const [todos, setTodos] = useState(() => {
-    const saved = localStorage.getItem("todos");
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [todos, setTodos] = useState([]);
   const [filter, setFilter] = useState("all"); // all | active | completed
   const [darkMode, setDarkMode] = useState(false);
+
+  // ---- DARK MODE ----
+  useEffect(() => {
+    const saved = localStorage.getItem("darkMode") === "true";
+    setDarkMode(saved);
+    if (saved) document.documentElement.classList.add("dark");
+  }, []);
+
   const toggleDarkMode = () => {
     const html = document.documentElement;
     html.classList.toggle("dark");
-    setDarkMode(html.classList.contains("dark"));
+    const isDark = html.classList.contains("dark");
+    setDarkMode(isDark);
+    localStorage.setItem("darkMode", isDark);
   };
-  
+
+  // ---- FETCH TODOS FROM BACKEND ----
+  const fetchTodos = async () => {
+    try {
+      const res = await axios.get(`${API_BASE_URL}/todos`);
+      setTodos(res.data);
+    } catch (err) {
+      console.error("Fetch todos error:", err);
+    }
+  };
 
   useEffect(() => {
-    localStorage.setItem("todos", JSON.stringify(todos));
-  }, [todos]);
+    fetchTodos();
+  }, []);
 
-  const addTodo = (text) => {
-    const newTodo = { id: Date.now(), text, isCompleted: false };
-    setTodos([...todos, newTodo]);
+  // ---- TODO OPERATIONS ----
+  const addTodo = async (text) => {
+    try {
+      const res = await axios.post(`${API_BASE_URL}/todos`, { text });
+      setTodos([res.data, ...todos]);
+    } catch (err) {
+      console.error("Add todo error:", err);
+    }
   };
 
-  const toggleTodo = (id) => {
-    setTodos(
-      todos.map((todo) =>
-        todo.id === id ? { ...todo, isCompleted: !todo.isCompleted } : todo
-      )
-    );
+  const toggleTodo = async (id) => {
+    const todo = todos.find((t) => t.id === id);
+    if (!todo) return;
+
+    try {
+      const res = await axios.patch(`${API_BASE_URL}/todos/${id}`, {
+        isCompleted: !todo.isCompleted,
+      });
+      setTodos(todos.map((t) => (t.id === id ? res.data : t)));
+    } catch (err) {
+      console.error("Toggle todo error:", err);
+    }
   };
 
-  const deleteTodo = (id) => {
-    setTodos(todos.filter((todo) => todo.id !== id));
+  const deleteTodo = async (id) => {
+    try {
+      await axios.delete(`${API_BASE_URL}/todos/${id}`);
+      setTodos(todos.filter((t) => t.id !== id));
+    } catch (err) {
+      console.error("Delete todo error:", err);
+    }
   };
 
-  const clearCompleted = () => {
-    setTodos(todos.filter((todo) => !todo.isCompleted));
+  const clearCompleted = async () => {
+    const completedTodos = todos.filter((t) => t.isCompleted);
+    try {
+      await Promise.all(
+        completedTodos.map((t) => axios.delete(`${API_BASE_URL}/todos/${t.id}`))
+      );
+      setTodos(todos.filter((t) => !t.isCompleted));
+    } catch (err) {
+      console.error("Clear completed error:", err);
+    }
   };
 
+  // ---- FILTERED TODOS ----
   const filteredTodos = todos.filter((todo) => {
     if (filter === "active") return !todo.isCompleted;
     if (filter === "completed") return todo.isCompleted;
@@ -50,20 +94,25 @@ function App() {
   });
 
   return (
-    
-      <div className="max-w-md mx-auto bg-white dark:bg-gray-800 shadow-lg rounded-lg p-6 sm:p-8">
+    <div className="min-h-screen flex flex-col items-center p-4 bg-gray-100 dark:bg-gray-900">
+      {/* Dark Mode Toggle */}
+      <div className="w-full max-w-md flex justify-end mb-4">
+        <button
+          onClick={toggleDarkMode}
+          className="px-3 py-1 border rounded text-sm"
+        >
+          {darkMode ? "Light Mode" : "Dark Mode"}
+        </button>
+      </div>
 
-        {/* Dark Mode Toggle */}
-        <div className="flex justify-end mb-4">
-        <button onClick={toggleDarkMode}
-         className="px-2 py-1 border rounded text-sm">
-        {darkMode ? "Light Mode" : "Dark Mode"}
-</button>
-        </div>
-
+      <div className="max-w-md w-full bg-white dark:bg-gray-800 shadow-lg rounded-lg p-6 sm:p-8">
         <Header />
         <TodoForm addTodo={addTodo} />
-        <TodoList todos={filteredTodos} toggleTodo={toggleTodo} deleteTodo={deleteTodo} />
+        <TodoList
+          todos={filteredTodos}
+          toggleTodo={toggleTodo}
+          deleteTodo={deleteTodo}
+        />
 
         {/* Filter & Clear Completed */}
         <div className="flex justify-between items-center mt-4">
@@ -82,10 +131,11 @@ function App() {
               </button>
             ))}
           </div>
+
           <div className="flex gap-4 items-center">
-            {/* <p className="text-gray-600 dark:text-gray-300">
-              {todos.filter((todo) => !todo.isCompleted).length} tasks left
-            </p> */}
+            <p className="text-gray-600 dark:text-gray-300">
+              {todos.filter((t) => !t.isCompleted).length} tasks left
+            </p>
             <button
               onClick={clearCompleted}
               className="text-sm text-red-500 hover:underline"
@@ -95,7 +145,7 @@ function App() {
           </div>
         </div>
       </div>
-    
+    </div>
   );
 }
 
