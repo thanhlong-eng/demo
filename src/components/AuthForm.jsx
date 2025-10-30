@@ -24,7 +24,7 @@ export default function AuthForm({ setToken }) {
       setPassword("");
     } catch (err) {
       console.error(err);
-      setError(err.response?.data?.message || "Lỗi server");
+      setError(err.response?.data?.message || "error server");
     }
   };
 

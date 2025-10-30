@@ -2,7 +2,6 @@ import { useState, useEffect } from "react";
 import Header from "./components/Header";
 import TodoForm from "./components/TodoFrom";
 import TodoList from "./components/TodoList";
-import AuthForm from "./components/AuthForm";
 import {
   getTodos,
   addTodo as apiAddTodo,
@@ -11,9 +10,8 @@ import {
 } from "./api/todoApi";
 
 function App() {
-  const [token, setToken] = useState(localStorage.getItem("token") || null);
   const [todos, setTodos] = useState([]);
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState("all"); // all | active | completed
   const [darkMode, setDarkMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -35,46 +33,92 @@ function App() {
 
   // ---- FETCH TODOS ----
   useEffect(() => {
-    if (!token) return;
     const fetchTodos = async () => {
       setLoading(true);
       setError(null);
       try {
-        const data = await getTodos(token);
+        const data = await getTodos();
         setTodos(Array.isArray(data) ? data : []);
       } catch (err) {
         console.error("Fetch todos error:", err);
-        setError("Không thể lấy dữ liệu từ server.");
+        setError("Failed to fetch todos from server.");
       } finally {
         setLoading(false);
       }
     };
     fetchTodos();
-  }, [token]);
+  }, []);
 
-  // ---- LOGOUT ----
-  const logout = () => {
-    setToken(null);
-    localStorage.removeItem("token");
+  // ---- CRUD ----
+  const addTodo = async (text) => {
+    setError(null);
+    try {
+      const newTodo = await apiAddTodo(text);
+      setTodos((prev) => [newTodo, ...prev]);
+    } catch (err) {
+      console.error("Add todo error:", err);
+      setError("Failed to add todo.");
+    }
   };
 
-  if (!token) {
-    return <AuthForm setToken={setToken} />;
-  }
+  const toggleTodo = async (id) => {
+    const todo = todos.find((t) => t.id === id);
+    if (!todo) return;
+    try {
+      const updated = await apiUpdateTodo(id, { isCompleted: !todo.isCompleted });
+      setTodos((prev) => prev.map((t) => (t.id === id ? updated : t)));
+    } catch (err) {
+      console.error("Toggle todo error:", err);
+      setError("Failed to update todo status.");
+    }
+  };
 
-  // ---- RENDER TODO APP ----
+  const deleteTodo = async (id) => {
+    try {
+      await apiDeleteTodo(id);
+      setTodos((prev) => prev.filter((t) => t.id !== id));
+    } catch (err) {
+      console.error("Delete todo error:", err);
+      setError("Failed to delete todo.");
+    }
+  };
+
+  const clearCompleted = async () => {
+    const completed = todos.filter((t) => t.isCompleted);
+    try {
+      await Promise.all(completed.map((t) => apiDeleteTodo(t.id)));
+      setTodos((prev) => prev.filter((t) => !t.isCompleted));
+    } catch (err) {
+      console.error("Clear completed error:", err);
+      setError("Failed to clear completed tasks.");
+    }
+  };
+
+  // ---- FILTER ----
+  const filteredTodos = todos.filter((todo) => {
+    if (filter === "active") return !todo.isCompleted;
+    if (filter === "completed") return todo.isCompleted;
+    return true;
+  });
+
+  if (loading) return <p className="text-center mt-10">Loading todos...</p>;
+
   return (
     <div className="min-h-screen flex flex-col items-center p-4 bg-gray-100 dark:bg-gray-900">
-      {/* Dark Mode + Logout */}
-      <div className="w-full max-w-md flex justify-between mb-4">
+      {/* Dark Mode & Logout */}
+      <div className="w-full max-w-md flex justify-between items-center mb-4">
         <button
           onClick={toggleDarkMode}
           className="px-3 py-1 border rounded text-sm"
         >
           {darkMode ? "Light Mode" : "Dark Mode"}
         </button>
+
         <button
-          onClick={logout}
+          onClick={() => {
+            localStorage.removeItem("token");
+            window.location.reload();
+          }}
           className="px-3 py-1 border rounded text-sm text-red-500"
         >
           Logout
@@ -84,13 +128,11 @@ function App() {
       <div className="max-w-md w-full bg-white dark:bg-gray-800 shadow-lg rounded-lg p-6 sm:p-8">
         <Header />
         {error && <p className="text-red-500 mb-2">{error}</p>}
-        <TodoForm addTodo={(text) => apiAddTodo(text, token).then(t => setTodos(prev => [t, ...prev]))} />
+        <TodoForm addTodo={addTodo} />
         <TodoList
-          todos={todos}
-          toggleTodo={(id) => apiUpdateTodo(id, { isCompleted: !todos.find(t => t.id === id)?.isCompleted }, token)
-            .then(updated => setTodos(prev => prev.map(t => t.id === id ? updated : t)))
-          }
-          deleteTodo={(id) => apiDeleteTodo(id, token).then(() => setTodos(prev => prev.filter(t => t.id !== id)))}
+          todos={filteredTodos}
+          toggleTodo={toggleTodo}
+          deleteTodo={deleteTodo}
         />
 
         {/* Filter & Clear Completed */}
@@ -106,7 +148,11 @@ function App() {
                 }`}
                 onClick={() => setFilter(f)}
               >
-                {f.charAt(0).toUpperCase() + f.slice(1)}
+                {f === "all"
+                  ? "All"
+                  : f === "active"
+                  ? "Active"
+                  : "Completed"}
               </button>
             ))}
           </div>
@@ -116,11 +162,7 @@ function App() {
               {todos.filter((t) => !t.isCompleted).length} tasks left
             </p>
             <button
-              onClick={() => {
-                const completed = todos.filter(t => t.isCompleted);
-                Promise.all(completed.map(t => apiDeleteTodo(t.id, token)))
-                  .then(() => setTodos(prev => prev.filter(t => !t.isCompleted)));
-              }}
+              onClick={clearCompleted}
               className="text-sm text-red-500 hover:underline"
             >
               Clear Completed
