@@ -1,22 +1,52 @@
 import { useState, useEffect } from "react";
+import AuthForm from "./components/AuthForm";
 import Header from "./components/Header";
 import TodoForm from "./components/TodoFrom";
 import TodoList from "./components/TodoList";
-import {
-  getTodos,
-  addTodo as apiAddTodo,
-  updateTodo as apiUpdateTodo,
-  deleteTodo as apiDeleteTodo,
-} from "./api/todoApi";
+import { getTodos, addTodo as apiAddTodo, updateTodo as apiUpdateTodo, deleteTodo as apiDeleteTodo } from "./api/todoApi";
+import axios from "axios";
 
 function App() {
+  const [token, setToken] = useState(localStorage.getItem("token") || null);
   const [todos, setTodos] = useState([]);
-  const [filter, setFilter] = useState("all"); // all | active | completed
+  const [filter, setFilter] = useState("all");
   const [darkMode, setDarkMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // ---- DARK MODE ----
+  // Khi token thay đổi (login/logout)
+  useEffect(() => {
+    if (!token) return;
+
+    const fetchTodos = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await getTodos();
+        setTodos(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error("Fetch todos error:", err);
+        setError("Failed to fetch todos from server.");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchTodos();
+  }, [token]);
+
+  const handleLogout = async () => {
+    try {
+      await axios.post("http://localhost:3001/auth/logout", {}, { withCredentials: true });
+    } catch (err) {
+      console.error("Logout error:", err);
+    } finally {
+      localStorage.removeItem("token");
+      setToken(null);
+    }
+  };
+
+  // Dark mode
   useEffect(() => {
     const saved = localStorage.getItem("darkMode") === "true";
     setDarkMode(saved);
@@ -31,25 +61,7 @@ function App() {
     localStorage.setItem("darkMode", isDark);
   };
 
-  // ---- FETCH TODOS ----
-  useEffect(() => {
-    const fetchTodos = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const data = await getTodos();
-        setTodos(Array.isArray(data) ? data : []);
-      } catch (err) {
-        console.error("Fetch todos error:", err);
-        setError("Failed to fetch todos from server.");
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchTodos();
-  }, []);
-
-  // ---- CRUD ----
+  // CRUD
   const addTodo = async (text) => {
     setError(null);
     try {
@@ -94,33 +106,25 @@ function App() {
     }
   };
 
-  // ---- FILTER ----
   const filteredTodos = todos.filter((todo) => {
     if (filter === "active") return !todo.isCompleted;
     if (filter === "completed") return todo.isCompleted;
     return true;
   });
 
+  // Nếu chưa login → hiển thị AuthForm
+  if (!token) return <AuthForm setToken={setToken} />;
   if (loading) return <p className="text-center mt-10">Loading todos...</p>;
 
   return (
     <div className="min-h-screen flex flex-col items-center p-4 bg-gray-100 dark:bg-gray-900">
       {/* Dark Mode & Logout */}
       <div className="w-full max-w-md flex justify-between items-center mb-4">
-        <button
-          onClick={toggleDarkMode}
-          className="px-3 py-1 border rounded text-sm"
-        >
+        <button onClick={toggleDarkMode} className="px-3 py-1 border rounded text-sm">
           {darkMode ? "Light Mode" : "Dark Mode"}
         </button>
 
-        <button
-          onClick={() => {
-            localStorage.removeItem("token");
-            window.location.reload();
-          }}
-          className="px-3 py-1 border rounded text-sm text-red-500"
-        >
+        <button onClick={handleLogout} className="px-3 py-1 border rounded text-sm text-red-500">
           Logout
         </button>
       </div>
@@ -129,11 +133,7 @@ function App() {
         <Header />
         {error && <p className="text-red-500 mb-2">{error}</p>}
         <TodoForm addTodo={addTodo} />
-        <TodoList
-          todos={filteredTodos}
-          toggleTodo={toggleTodo}
-          deleteTodo={deleteTodo}
-        />
+        <TodoList todos={filteredTodos} toggleTodo={toggleTodo} deleteTodo={deleteTodo} />
 
         {/* Filter & Clear Completed */}
         <div className="flex justify-between items-center mt-4">
@@ -141,30 +141,17 @@ function App() {
             {["all", "active", "completed"].map((f) => (
               <button
                 key={f}
-                className={`px-3 py-1 rounded ${
-                  filter === f
-                    ? "bg-blue-500 text-white"
-                    : "bg-gray-200 dark:bg-gray-600 dark:text-gray-200"
-                }`}
+                className={`px-3 py-1 rounded ${filter === f ? "bg-blue-500 text-white" : "bg-gray-200 dark:bg-gray-600 dark:text-gray-200"}`}
                 onClick={() => setFilter(f)}
               >
-                {f === "all"
-                  ? "All"
-                  : f === "active"
-                  ? "Active"
-                  : "Completed"}
+                {f === "all" ? "All" : f === "active" ? "Active" : "Completed"}
               </button>
             ))}
           </div>
 
           <div className="flex gap-4 items-center">
-            <p className="text-gray-600 dark:text-gray-300">
-              {todos.filter((t) => !t.isCompleted).length} tasks left
-            </p>
-            <button
-              onClick={clearCompleted}
-              className="text-sm text-red-500 hover:underline"
-            >
+            <p className="text-gray-600 dark:text-gray-300">{todos.filter((t) => !t.isCompleted).length} tasks left</p>
+            <button onClick={clearCompleted} className="text-sm text-red-500 hover:underline">
               Clear Completed
             </button>
           </div>
